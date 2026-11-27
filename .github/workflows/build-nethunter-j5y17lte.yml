@@ -9,7 +9,7 @@ jobs:
 
     steps:
       - name: Checkout build kit repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v6
 
       - name: Install Linux 3.18 kernel build dependencies
         run: |
@@ -73,7 +73,7 @@ jobs:
           zip -r9 "$GITHUB_WORKSPACE/NetHunter-SM-J530FM-j5y17lte-OneUI9-TWRP.zip" . -x "*.git*" "README.md"
 
       - name: Upload TWRP-flashable ZIP Artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: NetHunter-SM-J530FM-j5y17lte-OneUI9-TWRP
           path: NetHunter-SM-J530FM-j5y17lte-OneUI9-TWRP.zip
