@@ -1,0 +1,80 @@
+name: Build NetHunter Kernel (SM-J530FM / j5y17lte)
+
+on:
+  workflow_dispatch:
+
+jobs:
+  build-nethunter-j5y17lte:
+    runs-on: ubuntu-22.04
+
+    steps:
+      - name: Checkout build kit repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux 3.18 kernel build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            bc bison build-essential ccache curl flex git \
+            libncurses5-dev libssl-dev lz4 python2 \
+            unzip wget xz-utils zip
+          sudo ln -sf /usr/bin/python2 /usr/bin/python
+
+      - name: Clone aarch64-linux-android-4.9 GCC toolchain
+        run: |
+          git clone --depth=1 -b lineage-19.1 \
+            https://github.com/LineageOS/android_prebuilts_gcc_linux-x86_aarch64_aarch64-linux-android-4.9.git \
+            "$GITHUB_WORKSPACE/toolchain"
+
+      - name: Clone target Exynos 7870 kernel source
+        run: |
+          git clone --depth=1 -b "nethunter" \
+            "https://github.com/Thiviyan/KRAKEN_7870_Nethunter.git" \
+            "$GITHUB_WORKSPACE/kernel"
+
+      - name: Merge base defconfig + NetHunter fragment
+        working-directory: kernel
+        run: |
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export CROSS_COMPILE="$GITHUB_WORKSPACE/toolchain/bin/aarch64-linux-android-"
+          if [ -f "arch/arm64/configs/oneui_defconfig" ]; then FRAG_ONEUI="arch/arm64/configs/oneui_defconfig"; fi
+          if [ -x scripts/kconfig/merge_config.sh ]; then
+            KCONFIG_CONFIG=arch/arm64/configs/nethunter_j5y17lte_defconfig \
+              scripts/kconfig/merge_config.sh -m \
+              "arch/arm64/configs/exynos7870-j5y17lte_defconfig" \
+              $FRAG_ONEUI \
+              "$GITHUB_WORKSPACE/nethunter_j5y17lte.config"
+            make nethunter_j5y17lte_defconfig
+          else
+            cp "arch/arm64/configs/exynos7870-j5y17lte_defconfig" .config
+            if [ -n "$FRAG_ONEUI" ]; then cat "$FRAG_ONEUI" >> .config; fi
+            cat "$GITHUB_WORKSPACE/nethunter_j5y17lte.config" >> .config
+            make olddefconfig
+          fi
+
+      - name: Compile ARM64 kernel Image
+        working-directory: kernel
+        run: |
+          export ARCH=arm64
+          export SUBARCH=arm64
+          export CROSS_COMPILE="$GITHUB_WORKSPACE/toolchain/bin/aarch64-linux-android-"
+          export KBUILD_BUILD_USER="j5y17lte-builder"
+          export KBUILD_BUILD_HOST="j5y17lte-builder"
+          make -j"$(nproc)" Image
+
+      - name: Package TWRP-flashable AnyKernel3 ZIP
+        run: |
+          git clone --depth=1 https://github.com/osm0sis/AnyKernel3.git "$GITHUB_WORKSPACE/AnyKernel3"
+          rm -rf "$GITHUB_WORKSPACE/AnyKernel3/.git"
+          cp "$GITHUB_WORKSPACE/kernel/arch/arm64/boot/Image" "$GITHUB_WORKSPACE/AnyKernel3/Image"
+          cp "$GITHUB_WORKSPACE/anykernel/anykernel.sh" "$GITHUB_WORKSPACE/AnyKernel3/anykernel.sh"
+          cd "$GITHUB_WORKSPACE/AnyKernel3"
+          zip -r9 "$GITHUB_WORKSPACE/NetHunter-SM-J530FM-j5y17lte-OneUI9-TWRP.zip" . -x "*.git*" "README.md"
+
+      - name: Upload TWRP-flashable ZIP Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetHunter-SM-J530FM-j5y17lte-OneUI9-TWRP
+          path: NetHunter-SM-J530FM-j5y17lte-OneUI9-TWRP.zip
+          if-no-files-found: error
